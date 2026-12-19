@@ -11,9 +11,10 @@
 3. 每一步都要踩在荷葉上；青蛙離開的荷葉會沉下去。
 4. 青蛙走完，換 🍃 荷葉的人再放一塊。
 5. 走到右邊的 🍄 家就過關！
-6. 第 2 關開始有 🪨 石頭（不能放荷葉、青蛙也過不去），還有 🐟 大魚每回合開始前會吃掉一片荷葉。
+6. 河裡有 🪨 石頭（不能放荷葉、青蛙也過不去），8 關分別是 5／9／13／17／21／24／27／30 顆。
+7. 🐟 大魚（首頁選 0～3 隻）：每回合開始前，每隻大魚會吃掉一片荷葉。
 
-首頁可以切換「♾️ 不限回合」或「⏳ 有回合限制」。
+首頁可以切換「♾️ 不限回合」或「⏳ 有回合限制」。有回合限制時，大魚越多給越多回合（`js/logic.js` 的 `FISH_EXTRA`）。
 
 | 操作 | 平板 | 鍵盤（電腦測試用） |
 |---|---|---|
@@ -29,33 +30,10 @@
 2. 按「分享」→「加入主畫面」
 3. 之後從主畫面的「青蛙過河」圖示打開，沒有網路也能玩
 
-## 存檔
+## 不存檔
 
-- 每一步都會自動存在這台平板裡，關掉再打開可以「⏩ 繼續玩」
-- ☁️ 雲端存檔：大人用 Google 帳號登入一次，過關和離開遊戲時會自動上傳；換一台平板登入同一個帳號就能「從雲端讀取」
-
-## 設定雲端存檔（Firebase，只要做一次）
-
-1. 到 Firebase 控制台建立新專案（不用開 Google Analytics）
-2. **Authentication** →「開始使用」→ 登入方式選 **Google** → 啟用
-3. **Authentication → 設定 → 授權網域**：加入 `<你的 GitHub 帳號>.github.io`
-4. **Firestore Database** →「建立資料庫」→ 選離你近的位置（例如 `asia-east1` 台灣）→ 以「正式版模式」開始
-5. **Firestore → 規則**，換成下面這段後按「發布」：
-
-   ```
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{uid}/{document=**} {
-         allow read, write: if request.auth != null && request.auth.uid == uid;
-       }
-     }
-   }
-   ```
-
-6. **專案設定（齒輪）→ 一般 → 你的應用程式** → 新增「網頁」應用程式（`</>`），把出現的 `firebaseConfig` 貼到 `js/cloud.js` 的 `FB_CONFIG`
-
-`firebaseConfig` 是公開的網頁設定，不是密碼；真正保護資料的是第 5 步的安全規則（每個人只能讀寫自己的資料）。
+每一關都是一次玩完（像闖關遊戲），不存進度；石頭的位置每次都不一樣，8 關都可以直接選。
+只記住首頁的兩個設定（回合模式、大魚幾隻），下次打開不用重選。
 
 ## 更新遊戲（給維護的人）
 
@@ -64,7 +42,7 @@
 3. 推送到 `main`，GitHub Pages 大約 1 分鐘後更新
 4. 玩家有網路時打開遊戲，首頁會出現「🆕 更新到新版本」
 
-正式上線前，把 `js/main.js` 的 `TEST_UNLOCK_ALL` 改成 `false`（要過前一關才能玩下一關），並在 `js/logic.js` 的 `LEVELS` 補到 8 關。
+石頭數量、關卡名稱、回合上限都在 `js/logic.js` 的 `LEVELS`。
 
 ## 檔案
 
@@ -75,8 +53,7 @@
 | `js/version.js` | 版本號 |
 | `js/logic.js` | 遊戲規則：河面大小、荷葉形狀、骰子、青蛙怎麼走、大魚、石頭、關卡設定 |
 | `js/scene.js` | 3D 畫面（three.js）：池塘、青蛙、荷葉、魚、動畫 |
-| `js/main.js` | 遊戲流程、按鈕、存檔 |
-| `js/cloud.js` | Google 雲端存檔（Firebase） |
+| `js/main.js` | 遊戲流程、按鈕、首頁設定 |
 | `js/sound.js` | 音效 |
 | `js/pwa.js`、`sw.js`、`manifest.webmanifest` | 加到主畫面、離線玩、版本更新 |
 | `js/lib/three.min.js` | three.js r159（3D 繪圖函式庫，MIT 授權） |

@@ -1,20 +1,17 @@
 'use strict';
-/* ================= 遊戲流程、按鈕、存檔 ================= */
-const TEST_UNLOCK_ALL = true;           // 測試版：每一關都可以直接選；上線版改成 false（要過前一關才能玩下一關）
-const SAVE_KEY = 'frog-crossing-save';
+/* ================= 遊戲流程、按鈕 =================
+   這個遊戲每一關都是一次玩完（像闖關遊戲），不存進度，石頭位置每次都不一樣。
+   只記住首頁的兩個設定：回合模式、大魚幾隻（存在這台平板，下次打開不用重選）。 */
+const SETTINGS_KEY = 'frog-crossing-settings';
 const $ = s => document.querySelector(s);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- 存檔（放在這台平板的瀏覽器裡） ---------- */
-function freshSave() { return { v: 1, mode: 'free', cleared: {}, best: { free: {}, limit: {} }, current: null, savedAt: 0 }; }
-let Save = (() => { try { return Object.assign(freshSave(), JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return freshSave(); } })();
-function writeSave(upload) {
-  Save.current = G && (G.phase === 'lily' || G.phase === 'frog') ? JSON.parse(JSON.stringify(G)) : null;
-  Save.savedAt = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(Save)); } catch (e) {}
-  if (upload) Cloud.autoUpload(Save);
-}
-document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(true); });
+const Settings = (() => {
+  const d = { mode: 'free', fish: 1 };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem(SETTINGS_KEY))); } catch (e) { return d; }
+})();
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Settings)); } catch (e) {} }
+const Cleared = {};      // 這次打開遊戲後過了哪幾關（關掉就清空）
 
 /* ---------- 狀態 ---------- */
 let G = null;            // 現在這一關
@@ -50,38 +47,31 @@ function show(name) {
 }
 
 function renderTitle() {
-  const cont = $('#contBtn');
-  if (Save.current) {
-    cont.hidden = false;
-    cont.innerHTML = `⏩ 繼續玩<small>第 ${Save.current.level} 關・第 ${Save.current.round} 回合</small>`;
-  } else cont.hidden = true;
-  for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('on', b.dataset.mode === Save.mode);
-  $('#ver').textContent = (TEST_UNLOCK_ALL ? '測試版 ' : '版本 ') + GAME_VERSION;
+  for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('on', b.dataset.mode === Settings.mode);
+  for (const b of document.querySelectorAll('.fishBtn')) b.classList.toggle('on', +b.dataset.fish === Settings.fish);
+  $('#ver').textContent = '版本 ' + GAME_VERSION;
 }
 
 function renderLevels() {
   const box = $('#levelList'); box.innerHTML = '';
-  $('#levelsMode').textContent = Save.mode === 'limit' ? '⏳ 有回合限制' : '♾️ 不限回合';
+  $('#levelsMode').textContent = (Settings.mode === 'limit' ? '⏳ 有回合限制' : '♾️ 不限回合') + '・' + (Settings.fish ? `🐟 大魚 ${Settings.fish} 隻` : '沒有大魚');
   Logic.LEVELS.forEach((L, i) => {
-    const n = i + 1, open = TEST_UNLOCK_ALL || n === 1 || Save.cleared[n - 1];
-    const best = Save.best[Save.mode][n];
-    const el = document.createElement('button'); el.className = 'lvBtn' + (Save.cleared[n] ? ' done' : '') + (open ? '' : ' locked');
-    el.innerHTML = `<b>${n}</b><span>${L.name}</span><i>${open ? (Save.cleared[n] ? '⭐' : '') : '🔒'}</i>` +
-      `<small>${L.stones ? `🪨×${L.stones}` : ''}${L.bigFish ? ' 🐟大魚' : ''}${best ? `<br>最少 ${best} 回合` : ''}</small>`;
-    el.onclick = () => { if (!open) { Sound.error(); return; } Sound.click(); startLevel(n); };
+    const n = i + 1;
+    const el = document.createElement('button'); el.className = 'lvBtn' + (Cleared[n] ? ' done' : '');
+    el.innerHTML = `<b>${n}</b><span>${L.name}</span><i>${Cleared[n] ? '⭐' : ''}</i>` +
+      `<small>🪨×${L.stones}${Settings.mode === 'limit' ? `<br>${Logic.roundLimit(n, Settings.fish)} 回合內` : ''}</small>`;
+    el.onclick = () => { Sound.click(); startLevel(n); };
     box.appendChild(el);
   });
 }
 
 /* ---------- 開始 / 繼續一關 ---------- */
-function startLevel(n, fromSave) {
-  G = fromSave || Logic.newGame(n, Save.mode);
-  if (G.dice && !G.steps) { G.dice = null; G.walked = []; }   // 舊版存檔：重新擲骰
+function startLevel(n) {
+  G = Logic.newGame(n, Settings.mode, Settings.fish);
   busy = false;
   s3Build(G);
   smartAnchor();
   show('game');
-  writeSave();
   updateHud();
   banner(`第 ${G.level} 關・${Logic.LEVELS[G.level - 1].name}`, 'lv');
   setTimeout(() => turnBanner(), 1400);
@@ -129,7 +119,7 @@ function updateHud() {
   } else if (G.phase === 'frog') {
     s3Ghost(null);
     if (!G.dice) {
-      $('#hint').textContent = '按骰子，看青蛙可以跳幾格';
+      $('#hint').textContent = '按骰子，看青蛙可以走幾步';
       btn('🎲<span>擲骰子</span>', 'roll', doRoll);
       $('#dice').hidden = true;
       s3Targets(null);
@@ -173,15 +163,15 @@ async function placeNow() {
   await afterLily(ev);
 }
 async function afterLily(ev) {
-  if (ev.eaten) {
+  if (ev.eaten && ev.eaten.length) {
     updateHud(); $('#hint').textContent = '🐟 大魚來了！';
-    banner('🐟 大魚來吃荷葉了！', 'fish');
+    banner(ev.eaten.length > 1 ? `🐟 ${ev.eaten.length} 隻大魚來吃荷葉了！` : '🐟 大魚來吃荷葉了！', 'fish');
     await wait(700);
-    await s3BigFishEat(ev.eaten[0], ev.eaten[1]);
+    /* 每隻大魚各吃一片，一隻接一隻 */
+    for (let i = 0; i < ev.eaten.length; i++) await s3BigFishEat(ev.eaten[i][0], ev.eaten[i][1], i);
     await wait(250);
   }
   busy = false;
-  writeSave();
   if (G.phase === 'lose') return levelLose();
   /* 下一個人要放荷葉時，預設位置放在青蛙前面 */
   smartAnchor();
@@ -203,13 +193,11 @@ async function doRoll() {
   await wait(250);
   busy = false;
   updateHud();
-  writeSaveKeepDice();
 }
 function diceFace(n) {
   const pos = { 1: [5], 2: [1, 9], 3: [1, 5, 9] }[n];
   $('#dice').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${pos.includes(i + 1) ? 'on' : ''}"></i>`).join('');
 }
-function writeSaveKeepDice() { writeSave(); }
 async function doStep(dir) {
   busy = true; s3Targets(null); $('#ctrl').innerHTML = '';
   const r = Logic.stepTo(G, dir);
@@ -218,7 +206,6 @@ async function doStep(dir) {
   await jump;
   busy = false;
   if (r.home) { $('#dice').hidden = true; return levelWin(); }
-  writeSave();
   if (!r.done) { updateHud(); return; }        // 還有步數，繼續走
   $('#dice').hidden = true;
   if (r.stuck) { banner('🐸 沒有路了，停在這裡', 'frog'); await wait(1100); }
@@ -230,28 +217,24 @@ async function doRest() {
   banner('😴 青蛙休息一下', 'frog');
   await wait(900);
   busy = false;
-  writeSave(); updateHud(); turnBanner();
+  updateHud(); turnBanner();
 }
 
 /* ---------- 過關 / 失敗 ---------- */
 async function levelWin() {
   Sound.win(); s3Confetti();
-  const n = G.level, rounds = G.round, mode = G.mode;
-  const first = !Save.cleared[n];
-  Save.cleared[n] = true;
-  const prev = Save.best[mode][n], record = !prev || rounds < prev;
-  if (record) Save.best[mode][n] = rounds;
-  writeSave(true);
+  const n = G.level, rounds = G.round;
+  Cleared[n] = true;
   updateHud();
   await wait(1200);
   const last = n >= Logic.LEVELS.length;
-  const msg = `用了 ${rounds} 回合、走了 ${G.jumps} 步` + (record && prev ? `\n🏆 新紀錄！（之前是 ${prev} 回合）` : '') + (first ? '\n⭐ 拿到星星了！' : '');
+  const msg = `用了 ${rounds} 回合、走了 ${G.jumps} 步`;
   const r = await dialog('🎉 青蛙回到家了！', msg + (last ? '\n\n全部的關卡都過了，好厲害！' : ''), last ? ['回到選關', '再玩一次'] : ['➡️ 下一關', '再玩一次', '回到選關']);
   if (last) { if (r === 0) show('levels'); else startLevel(n); return; }
   if (r === 0) startLevel(n + 1); else if (r === 1) startLevel(n); else show('levels');
 }
 async function levelLose() {
-  Sound.lose(); writeSave(true); updateHud();
+  Sound.lose(); updateHud();
   const r = await dialog('⏳ 回合用完了', '青蛙還沒回到家，沒關係，再試一次吧！\n（也可以在首頁改成「不限回合」）', ['再試一次', '回到選關']);
   if (r === 0) startLevel(G.level); else show('levels');
 }
@@ -292,61 +275,24 @@ addEventListener('keydown', e => {
   }
 });
 
-/* ---------- 雲端存檔選單 ---------- */
-async function cloudMenu() {
-  if (!Cloud.configured()) {
-    await dialog('☁️ 雲端存檔', '測試版還沒有連上雲端。\n等 Firebase 專案建好之後，大人用 Google 帳號登入一次，進度就會自動備份，換一台平板也能接著玩。\n\n現在的進度會先存在這台平板裡。', ['好']);
-    return;
-  }
-  banner('☁️ 連線中…');
-  const ok = await Cloud.load(); if (ok) await Cloud.waitUser();
-  if (!ok) { Sound.error(); await dialog('☁️ 雲端存檔', '沒有網路，暫時連不到雲端。', ['好']); return; }
-  if (!Cloud.user) {
-    /* 用真正的按鈕，點下去的同一瞬間打開 Google 登入視窗 */
-    const p = dialog('🔑 用 Google 登入', '請大人按下面的按鈕，選擇 Google 帳號登入。\n登入一次就好，之後進度會自動備份到雲端 ☁️', ['取消'],
-      '<button class="btn gbtn" id="gLogin"><b>G</b> 用 Google 帳號登入</button><p class="lmsg" id="lmsg"></p>');
-    $('#gLogin').onclick = () => {
-      $('#lmsg').textContent = '請在跳出來的視窗選擇 Google 帳號…';
-      Cloud.signIn().then(() => { $('#dlg').hidden = true; Sound.win(); cloudMenu(); })
-        .catch(e => { const c = e && e.code || ''; Sound.error();
-          $('#lmsg').textContent = c === 'auth/popup-blocked' ? '登入視窗被擋住了，請再點一次按鈕。'
-            : c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request' ? '登入取消了，可以再按一次。'
-            : c === 'auth/unauthorized-domain' ? '這個網址還沒有被允許登入（要到 Firebase 加入網域）。'
-            : '登入沒有成功，請確認有網路再試一次。（' + c + '）'; });
-    };
-    await p; return;
-  }
-  const r = await dialog('☁️ 雲端存檔', `已登入：${Cloud.user.displayName || ''}（${maskMail(Cloud.user.email)}）\n過關和離開遊戲時會自動上傳。`,
-    ['⬇️ 從雲端讀取', '⬆️ 上傳到雲端', '🚪 登出', '關閉']);
-  if (r === 0) {
-    const d = await Cloud.download().catch(() => null);
-    if (!d) { await dialog('☁️', '雲端還沒有存檔。', ['好']); return; }
-    const c = await dialog('⬇️ 從雲端讀取', `雲端的進度：過了 ${d.cleared} 關\n讀取後，這台平板的進度會被雲端的蓋掉。`, ['讀取', '不要']);
-    if (c === 0) { Save = Object.assign(freshSave(), JSON.parse(d.data)); localStorage.setItem(SAVE_KEY, JSON.stringify(Save)); renderTitle(); banner('☁️ 讀取完成'); }
-  } else if (r === 1) {
-    await Cloud.upload(Save).then(() => banner('☁️ 上傳好了')).catch(() => dialog('☁️', '上傳失敗，請確認網路再試一次。', ['好']));
-  } else if (r === 2) { await Cloud.signOut(); banner('已登出'); }
-}
-
 /* ---------- 開機 ---------- */
 function boot() {
   s3Init($('#cv'));
   /* 首頁背景先放一關當風景 */
-  s3Build(Logic.newGame(1, 'free', 12345));
+  s3Build(Logic.newGame(1, 'free', 0, 12345));
   const cv = $('#cv');
   cv.addEventListener('pointerdown', e => { Sound.unlock(); onPointer(e, true); });
   cv.addEventListener('pointermove', e => onPointer(e, false));
   addEventListener('pointerup', () => { dragging = false; });
   $('#startBtn').onclick = () => { Sound.unlock(); Sound.click(); show('levels'); };
-  $('#contBtn').onclick = () => { Sound.unlock(); Sound.click(); startLevel(Save.current.level, Save.current); };
   $('#updBtn').onclick = () => { $('#updBtn').textContent = '更新中…'; applyUpdate(); };
-  $('#cloudBtn').onclick = () => { Sound.unlock(); Sound.click(); cloudMenu(); };
   $('#backTitle').onclick = () => { Sound.click(); show('title'); };
-  for (const b of document.querySelectorAll('.modeBtn')) b.onclick = () => { Sound.unlock(); Sound.click(); Save.mode = b.dataset.mode; writeSave(); renderTitle(); };
+  for (const b of document.querySelectorAll('.modeBtn')) b.onclick = () => { Sound.unlock(); Sound.click(); Settings.mode = b.dataset.mode; saveSettings(); renderTitle(); };
+  for (const b of document.querySelectorAll('.fishBtn')) b.onclick = () => { Sound.unlock(); Sound.click(); Settings.fish = +b.dataset.fish; saveSettings(); renderTitle(); };
   $('#menuBtn').onclick = async () => {
     if (busy) return; Sound.click();
     const r = await dialog('☰ 選單', `第 ${G.level} 關・第 ${G.round} 回合`, ['▶️ 繼續玩', '🔄 重新開始這關', '🗺️ 回到選關', '🏠 回到首頁']);
-    if (r === 1) startLevel(G.level); else if (r === 2) { writeSave(); show('levels'); } else if (r === 3) { writeSave(); show('title'); }
+    if (r === 1) startLevel(G.level); else if (r === 2) show('levels'); else if (r === 3) show('title');
   };
   $('#soundBtn').onclick = () => { Sound.on = !Sound.on; $('#soundBtn').textContent = Sound.on ? '🔊' : '🔇'; };
   show('title');

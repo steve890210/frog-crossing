@@ -4,7 +4,7 @@
    世界座標：x = 欄（左→右），z = 列（上→下），y = 高度。格子 (c,r) 的中心在 (c+0.5, 0, r+0.5)。 */
 const S3 = {
   R: null, scene: null, cam: null, clock: null,
-  pads: new Map(), stones: [], targets: [], ghost: [], fish: [], bigFish: null,
+  pads: new Map(), stones: [], targets: [], ghost: [], fish: [], bigFish: [],
   frog: null, home: null, tweens: [], splashes: [], t: 0,
 };
 const PAD_GREENS = ['#4caf50', '#66bb6a', '#43a047', '#7cc35a', '#5bb36a', '#3f9f4f', '#8bc34a'];
@@ -53,7 +53,7 @@ function s3Resize() {
 function s3Build(g) {
   const sc = S3.scene;
   if (S3.world) sc.remove(S3.world);
-  S3.pads.clear(); S3.stones = []; S3.fish = []; S3.bigFish = null; S3.targets = []; S3.ghost = []; S3.tweens = []; S3.splashes = [];
+  S3.pads.clear(); S3.stones = []; S3.fish = []; S3.bigFish = []; S3.targets = []; S3.ghost = []; S3.tweens = []; S3.splashes = [];
   const W = new THREE.Group(); S3.world = W; sc.add(W);
   const { COLS, ROWS } = Logic;
 
@@ -134,7 +134,7 @@ function s3Build(g) {
 
   /* 魚：小魚只是裝飾；有大魚的關卡多一條大魚 */
   for (let i = 0; i < 6; i++) S3.fish.push(s3Fish(false, i));
-  if (Logic.LEVELS[g.level - 1].bigFish) S3.bigFish = s3Fish(true, 99);
+  for (let i = 0; i < g.fish; i++) S3.bigFish.push(s3Fish(true, 99 + i));
 
   /* 青蛙 */
   S3.frog = s3Frog(); W.add(S3.frog.g);
@@ -312,8 +312,8 @@ async function s3SinkPad(c, r) {
 }
 
 /* 大魚游過去，跳出水面把一片荷葉吃掉 */
-async function s3BigFishEat(c, r) {
-  const f = S3.bigFish; if (!f) return;
+async function s3BigFishEat(c, r, i = 0) {
+  const f = S3.bigFish[i]; if (!f) return;
   f.busy = true;
   const x0 = f.g.position.x, z0 = f.g.position.z, x1 = cx(c), z1 = cz(r);
   f.g.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
@@ -392,7 +392,7 @@ function s3Loop() {
   const f = S3.frog;
   if (f && !S3.tweens.length) f.body.scale.set(1, 1 + Math.sin(T * 3) * 0.04, 1);
   /* 魚游來游去 */
-  for (const fi of [...S3.fish, S3.bigFish]) {
+  for (const fi of [...S3.fish, ...S3.bigFish]) {
     if (!fi || fi.busy) continue;
     const dx = fi.tx - fi.x, dz = fi.tz - fi.z, d = Math.hypot(dx, dz);
     if (d < 0.3) s3FishTarget(fi);

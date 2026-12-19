@@ -22,22 +22,27 @@
 <section id="title" class="screen">
   <div class="card">
     <h1>🐸 青蛙過河</h1>
-    <p class="sub">一個人放 🍃 荷葉，一個人幫 🐸 青蛙跳回家！</p>
+    <p class="sub">一個人放 🍃 荷葉，一個人幫 🐸 青蛙走回家！</p>
     <button id="updBtn" class="btn" hidden>🆕 更新到新版本</button>
-    <button id="contBtn" class="btn big main" hidden></button>
     <button id="startBtn" class="btn big main">▶️ 開始玩</button>
     <div class="modes">
       <button class="btn modeBtn" data-mode="free">♾️ 不限回合</button>
       <button class="btn modeBtn" data-mode="limit">⏳ 有回合限制</button>
     </div>
-    <button id="cloudBtn" class="btn">☁️ 雲端存檔</button>
+    <div class="fishRow"><span>🐟 大魚</span>
+      <button class="btn fishBtn" data-fish="0">沒有</button>
+      <button class="btn fishBtn" data-fish="1">1 隻</button>
+      <button class="btn fishBtn" data-fish="2">2 隻</button>
+      <button class="btn fishBtn" data-fish="3">3 隻</button>
+    </div>
     <details class="howto"><summary>怎麼玩？</summary>
       <ol>
         <li>第 1、2 回合：🍃 荷葉的人先放兩塊荷葉。</li>
         <li>第 3 回合開始：🐸 青蛙先擲骰子（1～3），骰到幾點就走幾步，一步一格，上下左右都可以，每一步都要踩在荷葉上。青蛙離開的荷葉會沉下去，不能再走。</li>
         <li>青蛙跳完，換 🍃 荷葉的人再放一塊。</li>
         <li>跳到右邊的 🍄 家就過關！</li>
-        <li>第 2 關開始有 🪨 石頭（不能放荷葉、青蛙也過不去），還有 🐟 大魚每回合會吃掉一片荷葉。</li>
+        <li>河裡有 🪨 石頭（不能放荷葉、青蛙也過不去），每一關越來越多，位置每次都不一樣。</li>
+        <li>🐟 大魚（0～3 隻，在上面選）：每回合開始前，每隻大魚會吃掉一片荷葉。</li>
       </ol>
     </details>
     <div id="ver" class="ver"></div>
@@ -81,7 +86,6 @@
 <script src="js/logic.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/scene.js"></script>
-<script src="js/cloud.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 </body>

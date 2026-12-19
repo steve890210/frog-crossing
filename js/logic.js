@@ -21,15 +21,22 @@ const PIECE_TYPES = Object.keys(PIECES);
 /* 骰子六面：兩組 1、2、3 */
 const DICE_FACES = [1, 2, 3, 1, 2, 3];
 
-/* 關卡設定：stones = 石頭數量，bigFish = 大魚會不會吃荷葉，limit = 有回合限制時的回合數
-   測試版 5 關；上線版會加到 8 關 */
+/* 關卡設定：stones = 石頭數量，limit = 有回合限制時的基本回合數（有大魚時再加回合，見 roundLimit）
+   大魚數量（0～3 隻）在首頁設定，每關都一樣。 */
 const LEVELS = [
-  { name: '小池塘',   stones: 0,  bigFish: false, limit: 22 },
-  { name: '大魚來了', stones: 5,  bigFish: true,  limit: 24 },
-  { name: '石頭路',   stones: 9,  bigFish: true,  limit: 24 },
-  { name: '亂石灘',   stones: 13, bigFish: true,  limit: 30 },
-  { name: '回家的路', stones: 17, bigFish: true,  limit: 30 },
+  { name: '小池塘',   stones: 5,  limit: 22 },
+  { name: '石頭路',   stones: 9,  limit: 22 },
+  { name: '小石灘',   stones: 13, limit: 23 },
+  { name: '亂石灘',   stones: 17, limit: 24 },
+  { name: '石頭迷宮', stones: 21, limit: 25 },
+  { name: '大石陣',   stones: 24, limit: 26 },
+  { name: '彎彎路',   stones: 27, limit: 27 },
+  { name: '回家的路', stones: 30, limit: 28 },
 ];
+const MAX_FISH = 3;
+/* 大魚越多，荷葉被吃越多，要多給一些回合（照模擬結果調整） */
+const FISH_EXTRA = [0, 3, 8, 18];
+const roundLimit = (level, fish) => LEVELS[level - 1].limit + FISH_EXTRA[fish];
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -67,11 +74,12 @@ function drawPiece(g) {
 }
 
 /* ---------- 開新的一關 ---------- */
-function newGame(level, mode, seed) {
+function newGame(level, mode, fish = 1, seed) {
   const L = LEVELS[level - 1];
   const g = {
-    v: 1, level, mode,                       // mode：'free' 不限回合，'limit' 有回合限制
-    limit: mode === 'limit' ? L.limit : 0,
+    v: 2, level, mode,                       // mode：'free' 不限回合，'limit' 有回合限制
+    fish: Math.max(0, Math.min(MAX_FISH, fish | 0)),   // 大魚幾隻
+    limit: mode === 'limit' ? roundLimit(level, fish) : 0,
     seed: (seed ?? Math.floor(Math.random() * 2 ** 31)) | 0,
     round: 1, phase: 'lily',                 // phase：lily 放荷葉、frog 青蛙跳、win 過關、lose 回合用完
     frog: { c: LEFT_BANK, r: Math.floor(ROWS / 2) },
@@ -155,19 +163,18 @@ function endLilyTurn(g, skipped) {
 }
 
 /* ---------- 新的回合 ---------- */
-/* 回合開始前：大魚會先吃掉一片荷葉（第 3 回合起，青蛙開始跳之後） */
+/* 回合開始前：每隻大魚先吃掉一片荷葉（第 3 回合起，青蛙開始走之後）。青蛙站的那片不會被吃。 */
 function startRound(g) {
-  const ev = { eaten: null };
+  const ev = { eaten: [] };
   if (g.limit && g.round > g.limit) { g.phase = 'lose'; return ev; }
   if (g.round >= 3) {
-    if (LEVELS[g.level - 1].bigFish) {
-      const fk = key(g.frog.c, g.frog.r);
+    const fk = key(g.frog.c, g.frog.r);
+    for (let i = 0; i < g.fish; i++) {
       const pads = Object.keys(g.pads).filter(k => k !== fk);
-      if (pads.length) {
-        const k = pads[randInt(g, pads.length)];
-        delete g.pads[k]; g.eaten++;
-        ev.eaten = unkey(k);
-      }
+      if (!pads.length) break;
+      const k = pads[randInt(g, pads.length)];
+      delete g.pads[k]; g.eaten++;
+      ev.eaten.push(unkey(k));
     }
     g.phase = 'frog'; g.dice = null; g.steps = 0; g.walked = [];
   } else g.phase = 'lily';
@@ -225,7 +232,7 @@ function frogRest(g) {
   g.dice = null; g.steps = 0; g.walked = []; g.phase = 'lily'; return true;
 }
 
-const Logic = { COLS, ROWS, LEFT_BANK, RIGHT_BANK, PIECES, PIECE_TYPES, DICE_FACES, LEVELS, DIRS,
+const Logic = { COLS, ROWS, LEFT_BANK, RIGHT_BANK, PIECES, PIECE_TYPES, DICE_FACES, LEVELS, MAX_FISH, roundLimit, DIRS,
   key, unkey, shapeCells, shapeSize, newGame, isStone, isPad, placementAt, canPlace, anyPlacement,
   placePiece, skipLily, rollDice, frogTargets, stepTo, frogRest, rand };
 if (typeof module !== 'undefined') module.exports = Logic;

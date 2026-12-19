@@ -29,6 +29,10 @@ h2 small { font-size: 17px; color: #6a7a6a; margin-left: 8px; }
 .modes { display: flex; gap: 10px; }
 .modes .btn { flex: 1; font-size: 18px; }
 .modeBtn.on { background: #ffd54f; box-shadow: 0 4px 0 #c9a227, 0 6px 14px rgba(0,0,0,.12); }
+.fishRow { display: flex; gap: 8px; align-items: center; }
+.fishRow span { font-weight: 800; font-size: 18px; white-space: nowrap; margin-right: 2px; }
+.fishRow .btn { flex: 1; font-size: 17px; padding: 10px 6px; }
+.fishBtn.on { background: #4fc3f7; color: #fff; box-shadow: 0 4px 0 #1f8fc0, 0 6px 14px rgba(0,0,0,.12); }
 .howto { text-align: left; font-size: 17px; background: #f2f8ee; border-radius: 14px; padding: 8px 14px; }
 .howto summary { font-weight: 700; cursor: pointer; }
 .howto ol { margin: 8px 0 4px; padding-left: 22px; line-height: 1.6; }
