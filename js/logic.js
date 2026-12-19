@@ -95,16 +95,21 @@ function newGame(level, mode, seed) {
   return g;
 }
 
-/* 不看荷葉、只看石頭：左岸到右岸有沒有一條路 */
+/* 不看荷葉、只看石頭：左岸到右岸有沒有一條「放得下荷葉」的路。
+   路可以彎來彎去，但每一格都要在一個沒有石頭的 2×2 範圍裡，這樣 4 格的荷葉才放得進去。 */
 function hasPath(stones) {
-  const block = new Set(stones), seen = new Set(), q = [];
-  for (let r = 0; r < ROWS; r++) if (!block.has(key(0, r))) { q.push([0, r]); seen.add(key(0, r)); }
+  const block = new Set(stones);
+  const free = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && !block.has(key(c, r));
+  const roomy = (c, r) => [[0,0],[-1,0],[0,-1],[-1,-1]].some(([ox, oy]) =>
+    free(c + ox, r + oy) && free(c + ox + 1, r + oy) && free(c + ox, r + oy + 1) && free(c + ox + 1, r + oy + 1));
+  const seen = new Set(), q = [];
+  for (let r = 0; r < ROWS; r++) if (roomy(0, r)) { q.push([0, r]); seen.add(key(0, r)); }
   while (q.length) {
     const [c, r] = q.shift();
     if (c === COLS - 1) return true;
     for (const [dx, dy] of Object.values(DIRS)) {
       const nc = c + dx, nr = r + dy, k = key(nc, nr);
-      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS || block.has(k) || seen.has(k)) continue;
+      if (seen.has(k) || !free(nc, nr) || !roomy(nc, nr)) continue;
       seen.add(k); q.push([nc, nr]);
     }
   }
@@ -171,7 +176,7 @@ function startRound(g) {
 
 /* ---------- 青蛙 ---------- */
 /* 骰到幾點就走幾步，一步一格（上下左右），每一步都可以換方向。
-   每一步都要踩在荷葉或岸上；同一回合走過的格子不能再走回去。
+   每一步都要踩在荷葉或岸上；青蛙一離開荷葉，那片荷葉就會沉下去，不能再走。
    還沒走完就沒路了，這回合就停在那裡。走到右岸就回到家了。 */
 function rollDice(g) {
   if (g.phase !== 'frog' || g.dice) return null;
@@ -201,6 +206,10 @@ function stepTo(g, dir) {
   const t = frogTargets(g).find(x => x.dir === dir);
   if (!t) return null;
   const from = { ...g.frog };
+  /* 離開的那片荷葉沉下去（岸上不會沉） */
+  const fk = key(from.c, from.r);
+  let sunk = null;
+  if (fk in g.pads) { delete g.pads[fk]; g.sunk = (g.sunk || 0) + 1; sunk = [from.c, from.r]; }
   g.frog = { c: t.c, r: t.r }; g.steps--; g.jumps++;
   g.walked.push(key(t.c, t.r));
   let done = false, stuck = false;
@@ -208,7 +217,7 @@ function stepTo(g, dir) {
   else if (!g.steps) done = true;
   else if (!frogTargets(g).length) { done = true; stuck = true; }
   if (done) { g.dice = null; g.steps = 0; g.walked = []; if (g.phase !== 'win') g.phase = 'lily'; }
-  return { from, to: { ...g.frog }, home: !!t.home, done, stuck };
+  return { from, to: { ...g.frog }, home: !!t.home, done, stuck, sunk };
 }
 /* 一步都走不了：休息一回合 */
 function frogRest(g) {

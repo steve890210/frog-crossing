@@ -1,6 +1,6 @@
 'use strict';
 /* ================= 遊戲流程、按鈕、存檔 ================= */
-const GAME_VERSION = '0.2.0-test';
+const GAME_VERSION = '0.3.0-test';
 const TEST_UNLOCK_ALL = true;           // 測試版：每一關都可以直接選；上線版改成 false（要過前一關才能玩下一關）
 const SAVE_KEY = 'frog-crossing-save';
 const $ = s => document.querySelector(s);
@@ -214,7 +214,9 @@ function writeSaveKeepDice() { writeSave(); }
 async function doStep(dir) {
   busy = true; s3Targets(null); $('#ctrl').innerHTML = '';
   const r = Logic.stepTo(G, dir);
-  await s3FrogJump(r.from, r.to);
+  const jump = s3FrogJump(r.from, r.to);
+  if (r.sunk) { await wait(150); s3SinkPad(r.sunk[0], r.sunk[1]); }
+  await jump;
   busy = false;
   if (r.home) { $('#dice').hidden = true; return levelWin(); }
   writeSave();

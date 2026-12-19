@@ -61,7 +61,7 @@ function s3Build(g) {
   const deep = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS + 3), new THREE.MeshPhongMaterial({ color: '#3a8fc4', shininess: 60 }));
   deep.rotation.x = -Math.PI / 2; deep.position.set(COLS / 2, -0.32, ROWS / 2); deep.receiveShadow = true; W.add(deep);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS, COLS * 2, ROWS * 2),
-    new THREE.MeshPhongMaterial({ color: '#5ec3ea', shininess: 90, transparent: true, opacity: 0.72 }));
+    new THREE.MeshPhongMaterial({ color: '#5ec3ea', shininess: 90, transparent: true, opacity: 0.45 }));
   water.rotation.x = -Math.PI / 2; water.position.set(COLS / 2, -0.06, ROWS / 2); water.receiveShadow = true; W.add(water);
   S3.water = water; S3.waterBase = water.geometry.attributes.position.array.slice();
   /* 河床（讓魚看起來在水裡） */
@@ -186,12 +186,13 @@ function s3SetFrog(c, r) {
   f.g.position.set(x, s3FrogY(c), cz(r)); f.baseY = s3FrogY(c);
 }
 
+const BIG_Y = -0.42;
 function s3Fish(big, i) {
   const g = new THREE.Group();
-  const col = big ? '#34495e' : ['#ff9800', '#ffb74d', '#ff7043', '#ffd54f'][i % 4];
+  const col = big ? '#22313f' : ['#ff8a00', '#ff6d3a', '#ffb300', '#ff5252'][i % 4];
   const s = big ? 1.7 : 0.6 + (i % 3) * 0.12;
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), s3Mat(col)); body.scale.set(1.5, 0.75, 0.6); g.add(body);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.35, 4), s3Mat(col)); tail.rotation.z = Math.PI / 2; tail.position.x = -0.55; g.add(tail);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.4, 3), s3Mat(col)); tail.scale.z = 0.35; tail.rotation.z = Math.PI / 2; tail.position.x = -0.6; g.add(tail);
   for (const sd of [-1, 1]) {
     const e = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), s3Mat('#ffffff')); e.position.set(0.3, 0.07, sd * 0.13); g.add(e);
     const p = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), s3Mat('#111111')); p.position.set(0.34, 0.07, sd * 0.155); g.add(p);
@@ -199,7 +200,7 @@ function s3Fish(big, i) {
   if (big) { const fin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 4), s3Mat('#2c3e50')); fin.position.set(0, 0.28, 0); g.add(fin); }
   g.scale.setScalar(s);
   const f = { g, big, tail, x: Math.random() * Logic.COLS, z: Math.random() * Logic.ROWS, tx: 0, tz: 0, speed: big ? 1.1 : 1.4 + Math.random(), busy: false };
-  s3FishTarget(f); g.position.set(f.x, big ? -0.45 : -0.3, f.z);
+  s3FishTarget(f); g.position.set(f.x, big ? BIG_Y : -0.27, f.z);
   S3.world.add(g); return f;
 }
 function s3FishTarget(f) { f.tx = 0.5 + Math.random() * (Logic.COLS - 1); f.tz = -1 + Math.random() * (Logic.ROWS + 2); }
@@ -296,6 +297,20 @@ async function s3FrogJump(from, to) {
   f.g.rotation.y = 0;
 }
 
+/* 青蛙離開後，荷葉慢慢沉下去 */
+async function s3SinkPad(c, r) {
+  const k = Logic.key(c, r), pad = S3.pads.get(k);
+  if (!pad) return;
+  S3.pads.delete(k);
+  s3Splash(cx(c), cz(r), '#d6f3ff', 6);
+  await s3Tween(0.7, t => {
+    pad.g.position.y = -t * 0.6;
+    pad.g.rotation.z = t * 0.25;
+    pad.g.scale.setScalar(1 - t * 0.3);
+  });
+  S3.world.remove(pad.g);
+}
+
 /* 大魚游過去，跳出水面把一片荷葉吃掉 */
 async function s3BigFishEat(c, r) {
   const f = S3.bigFish; if (!f) return;
@@ -303,18 +318,18 @@ async function s3BigFishEat(c, r) {
   const x0 = f.g.position.x, z0 = f.g.position.z, x1 = cx(c), z1 = cz(r);
   f.g.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
   await s3Tween(Math.min(1.6, 0.4 + Math.hypot(x1 - x0, z1 - z0) * 0.12), t => {
-    const e = ease(t); f.g.position.set(x0 + (x1 - x0) * e, -0.45, z0 + (z1 - z0) * e);
+    const e = ease(t); f.g.position.set(x0 + (x1 - x0) * e, BIG_Y, z0 + (z1 - z0) * e);
   });
   Sound.chomp();
   const k = Logic.key(c, r), pad = S3.pads.get(k);
   await s3Tween(0.6, t => {
-    f.g.position.y = -0.45 + Math.sin(Math.PI * t) * 1.3;
+    f.g.position.y = BIG_Y + Math.sin(Math.PI * t) * 1.3;
     f.g.rotation.z = Math.sin(Math.PI * t * 2) * 0.5;
     if (pad && t > 0.4) pad.g.scale.setScalar(Math.max(0.01, 1 - (t - 0.4) * 2.5));
   });
   if (pad) { S3.world.remove(pad.g); S3.pads.delete(k); }
   s3Splash(x1, z1, '#d6f3ff', 16);
-  f.g.rotation.z = 0; f.g.position.y = -0.45; f.x = x1; f.z = z1; s3FishTarget(f);
+  f.g.rotation.z = 0; f.g.position.y = BIG_Y; f.x = x1; f.z = z1; s3FishTarget(f);
   f.busy = false;
 }
 
