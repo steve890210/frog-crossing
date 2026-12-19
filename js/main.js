@@ -1,6 +1,5 @@
 'use strict';
 /* ================= 遊戲流程、按鈕、存檔 ================= */
-const GAME_VERSION = '0.3.0-test';
 const TEST_UNLOCK_ALL = true;           // 測試版：每一關都可以直接選；上線版改成 false（要過前一關才能玩下一關）
 const SAVE_KEY = 'frog-crossing-save';
 const $ = s => document.querySelector(s);
@@ -57,7 +56,7 @@ function renderTitle() {
     cont.innerHTML = `⏩ 繼續玩<small>第 ${Save.current.level} 關・第 ${Save.current.round} 回合</small>`;
   } else cont.hidden = true;
   for (const b of document.querySelectorAll('.modeBtn')) b.classList.toggle('on', b.dataset.mode === Save.mode);
-  $('#ver').textContent = '測試版 ' + GAME_VERSION;
+  $('#ver').textContent = (TEST_UNLOCK_ALL ? '測試版 ' : '版本 ') + GAME_VERSION;
 }
 
 function renderLevels() {
@@ -340,6 +339,7 @@ function boot() {
   addEventListener('pointerup', () => { dragging = false; });
   $('#startBtn').onclick = () => { Sound.unlock(); Sound.click(); show('levels'); };
   $('#contBtn').onclick = () => { Sound.unlock(); Sound.click(); startLevel(Save.current.level, Save.current); };
+  $('#updBtn').onclick = () => { $('#updBtn').textContent = '更新中…'; applyUpdate(); };
   $('#cloudBtn').onclick = () => { Sound.unlock(); Sound.click(); cloudMenu(); };
   $('#backTitle').onclick = () => { Sound.click(); show('title'); };
   for (const b of document.querySelectorAll('.modeBtn')) b.onclick = () => { Sound.unlock(); Sound.click(); Save.mode = b.dataset.mode; writeSave(); renderTitle(); };

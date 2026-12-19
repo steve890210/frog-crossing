@@ -10,6 +10,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="青蛙過河">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,6 +23,7 @@
   <div class="card">
     <h1>🐸 青蛙過河</h1>
     <p class="sub">一個人放 🍃 荷葉，一個人幫 🐸 青蛙跳回家！</p>
+    <button id="updBtn" class="btn" hidden>🆕 更新到新版本</button>
     <button id="contBtn" class="btn big main" hidden></button>
     <button id="startBtn" class="btn big main">▶️ 開始玩</button>
     <div class="modes">
@@ -72,11 +76,13 @@
 <div id="banner" class="banner"></div>
 <div id="dlg" class="dlgwrap" hidden><div class="dlg"></div></div>
 
+<script src="js/version.js"></script>
 <script src="js/lib/three.min.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/main.js"></script>
+<script src="js/pwa.js"></script>
 </body>
 </html>
