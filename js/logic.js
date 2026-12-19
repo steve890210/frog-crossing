@@ -78,20 +78,38 @@ function newGame(level, mode, seed) {
     pads: {},                                 // "c,r" → 第幾塊荷葉
     stones: [],
     bag: [], piece: null, next: null, rot: 0, pieceNo: 0,
-    dice: null, jumps: 0, eaten: 0,
+    dice: null, steps: 0, walked: [], jumps: 0, eaten: 0,   // jumps = 總共走了幾步
   };
-  /* 放石頭：不放在青蛙出發那一列的最前面兩格，其他隨機 */
-  const taken = new Set();
-  while (g.stones.length < L.stones) {
-    const c = randInt(g, COLS), r = randInt(g, ROWS);
-    const k = key(c, r);
-    if (taken.has(k) || (c < 2 && r === g.frog.r)) continue;
-    taken.add(k); g.stones.push(k);
-  }
+  /* 放石頭：不放在青蛙出發那一列的最前面兩格，而且一定要留一條路可以從左岸走到右岸 */
+  do {
+    g.stones = [];
+    const taken = new Set();
+    while (g.stones.length < L.stones) {
+      const c = randInt(g, COLS), r = randInt(g, ROWS);
+      const k = key(c, r);
+      if (taken.has(k) || (c < 2 && r === g.frog.r)) continue;
+      taken.add(k); g.stones.push(k);
+    }
+  } while (!hasPath(g.stones));
   g.piece = drawPiece(g); g.next = drawPiece(g);
   return g;
 }
 
+/* 不看荷葉、只看石頭：左岸到右岸有沒有一條路 */
+function hasPath(stones) {
+  const block = new Set(stones), seen = new Set(), q = [];
+  for (let r = 0; r < ROWS; r++) if (!block.has(key(0, r))) { q.push([0, r]); seen.add(key(0, r)); }
+  while (q.length) {
+    const [c, r] = q.shift();
+    if (c === COLS - 1) return true;
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const nc = c + dx, nr = r + dy, k = key(nc, nr);
+      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS || block.has(k) || seen.has(k)) continue;
+      seen.add(k); q.push([nc, nr]);
+    }
+  }
+  return false;
+}
 const isStone = (g, c, r) => g.stones.includes(key(c, r));
 const isPad = (g, c, r) => key(c, r) in g.pads;
 const inRiver = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS;
@@ -146,24 +164,30 @@ function startRound(g) {
         ev.eaten = unkey(k);
       }
     }
-    g.phase = 'frog'; g.dice = null;
+    g.phase = 'frog'; g.dice = null; g.steps = 0; g.walked = [];
   } else g.phase = 'lily';
   return ev;
 }
 
 /* ---------- 青蛙 ---------- */
+/* 骰到幾點就走幾步，一步一格（上下左右），每一步都可以換方向。
+   每一步都要踩在荷葉或岸上；同一回合走過的格子不能再走回去。
+   還沒走完就沒路了，這回合就停在那裡。走到右岸就回到家了。 */
 function rollDice(g) {
   if (g.phase !== 'frog' || g.dice) return null;
   g.dice = DICE_FACES[randInt(g, 6)];
+  g.steps = g.dice;
+  g.walked = [key(g.frog.c, g.frog.r)];
   return g.dice;
 }
-/* 這次骰到的格數，上下左右可以跳到哪裡。中間可以跨過水和石頭，但落地的地方要是荷葉或岸邊 */
-function frogTargets(g, n = g.dice) {
+/* 下一步可以走到哪裡 */
+function frogTargets(g) {
   const out = [];
-  if (!n) return out;
+  if (!g.dice || !g.steps) return out;
   for (const [dir, [dx, dy]] of Object.entries(DIRS)) {
-    const c = g.frog.c + dx * n, r = g.frog.r + dy * n;
+    const c = g.frog.c + dx, r = g.frog.r + dy;
     if (r < 0 || r >= ROWS) continue;
+    if ((g.walked || []).includes(key(c, r))) continue;
     if (c >= RIGHT_BANK) { out.push({ dir, c: RIGHT_BANK, r, home: true }); continue; }
     if (c === LEFT_BANK) { out.push({ dir, c, r, bank: true }); continue; }
     if (c < LEFT_BANK) continue;
@@ -171,22 +195,28 @@ function frogTargets(g, n = g.dice) {
   }
   return out;
 }
-function jumpTo(g, dir) {
-  if (g.phase !== 'frog' || !g.dice) return null;
+/* 走一步 */
+function stepTo(g, dir) {
+  if (g.phase !== 'frog' || !g.dice || !g.steps) return null;
   const t = frogTargets(g).find(x => x.dir === dir);
   if (!t) return null;
   const from = { ...g.frog };
-  g.frog = { c: t.c, r: t.r }; g.jumps++; g.dice = null;
-  g.phase = t.home ? 'win' : 'lily';
-  return { from, to: { ...g.frog }, home: !!t.home };
+  g.frog = { c: t.c, r: t.r }; g.steps--; g.jumps++;
+  g.walked.push(key(t.c, t.r));
+  let done = false, stuck = false;
+  if (t.home) { g.phase = 'win'; done = true; }
+  else if (!g.steps) done = true;
+  else if (!frogTargets(g).length) { done = true; stuck = true; }
+  if (done) { g.dice = null; g.steps = 0; g.walked = []; if (g.phase !== 'win') g.phase = 'lily'; }
+  return { from, to: { ...g.frog }, home: !!t.home, done, stuck };
 }
-/* 沒有地方可以跳：休息一回合 */
+/* 一步都走不了：休息一回合 */
 function frogRest(g) {
   if (g.phase !== 'frog' || !g.dice || frogTargets(g).length) return false;
-  g.dice = null; g.phase = 'lily'; return true;
+  g.dice = null; g.steps = 0; g.walked = []; g.phase = 'lily'; return true;
 }
 
 const Logic = { COLS, ROWS, LEFT_BANK, RIGHT_BANK, PIECES, PIECE_TYPES, DICE_FACES, LEVELS, DIRS,
   key, unkey, shapeCells, shapeSize, newGame, isStone, isPad, placementAt, canPlace, anyPlacement,
-  placePiece, skipLily, rollDice, frogTargets, jumpTo, frogRest, rand };
+  placePiece, skipLily, rollDice, frogTargets, stepTo, frogRest, rand };
 if (typeof module !== 'undefined') module.exports = Logic;

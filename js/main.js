@@ -1,6 +1,6 @@
 'use strict';
 /* ================= 遊戲流程、按鈕、存檔 ================= */
-const GAME_VERSION = '0.1.0-test';
+const GAME_VERSION = '0.2.0-test';
 const TEST_UNLOCK_ALL = true;           // 測試版：每一關都可以直接選；上線版改成 false（要過前一關才能玩下一關）
 const SAVE_KEY = 'frog-crossing-save';
 const $ = s => document.querySelector(s);
@@ -11,7 +11,6 @@ function freshSave() { return { v: 1, mode: 'free', cleared: {}, best: { free: {
 let Save = (() => { try { return Object.assign(freshSave(), JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return freshSave(); } })();
 function writeSave(upload) {
   Save.current = G && (G.phase === 'lily' || G.phase === 'frog') ? JSON.parse(JSON.stringify(G)) : null;
-  if (Save.current) Save.current.dice = null;   // 讀檔回來時重新擲骰
   Save.savedAt = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(Save)); } catch (e) {}
   if (upload) Cloud.autoUpload(Save);
@@ -78,6 +77,7 @@ function renderLevels() {
 /* ---------- 開始 / 繼續一關 ---------- */
 function startLevel(n, fromSave) {
   G = fromSave || Logic.newGame(n, Save.mode);
+  if (G.dice && !G.steps) { G.dice = null; G.walked = []; }   // 舊版存檔：重新擲骰
   busy = false;
   s3Build(G);
   smartAnchor();
@@ -137,8 +137,9 @@ function updateHud() {
     } else {
       const ts = Logic.frogTargets(G);
       s3Targets(ts);
-      if (ts.length) $('#hint').textContent = `骰到 ${G.dice}！點亮亮的圈圈，青蛙就跳過去`;
-      else { $('#hint').textContent = `骰到 ${G.dice}，可是沒有荷葉可以跳…`; btn('😴<span>休息一下</span>', 'rest', doRest); }
+      $('#dice').hidden = false; diceFace(G.dice);
+      if (ts.length) $('#hint').textContent = G.steps === G.dice ? `骰到 ${G.dice}！點亮亮的圈圈，青蛙一步一步走（還有 ${G.steps} 步）` : `還有 ${G.steps} 步，再點下一格`;
+      else { $('#hint').textContent = `骰到 ${G.dice}，可是旁邊沒有荷葉可以走…`; btn('😴<span>休息一下</span>', 'rest', doRest); }
     }
   } else { s3Ghost(null); s3Targets(null); $('#hint').textContent = ''; $('#dice').hidden = true; }
 }
@@ -210,14 +211,16 @@ function diceFace(n) {
   $('#dice').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${pos.includes(i + 1) ? 'on' : ''}"></i>`).join('');
 }
 function writeSaveKeepDice() { writeSave(); }
-async function doJump(dir) {
+async function doStep(dir) {
   busy = true; s3Targets(null); $('#ctrl').innerHTML = '';
-  const r = Logic.jumpTo(G, dir);
+  const r = Logic.stepTo(G, dir);
   await s3FrogJump(r.from, r.to);
-  $('#dice').hidden = true;
   busy = false;
-  if (r.home) return levelWin();
+  if (r.home) { $('#dice').hidden = true; return levelWin(); }
   writeSave();
+  if (!r.done) { updateHud(); return; }        // 還有步數，繼續走
+  $('#dice').hidden = true;
+  if (r.stuck) { banner('🐸 沒有路了，停在這裡', 'frog'); await wait(1100); }
   updateHud(); turnBanner();
 }
 async function doRest() {
@@ -241,7 +244,7 @@ async function levelWin() {
   updateHud();
   await wait(1200);
   const last = n >= Logic.LEVELS.length;
-  const msg = `用了 ${rounds} 回合、跳了 ${G.jumps} 次` + (record && prev ? `\n🏆 新紀錄！（之前是 ${prev} 回合）` : '') + (first ? '\n⭐ 拿到星星了！' : '');
+  const msg = `用了 ${rounds} 回合、走了 ${G.jumps} 步` + (record && prev ? `\n🏆 新紀錄！（之前是 ${prev} 回合）` : '') + (first ? '\n⭐ 拿到星星了！' : '');
   const r = await dialog('🎉 青蛙回到家了！', msg + (last ? '\n\n全部的關卡都過了，好厲害！' : ''), last ? ['回到選關', '再玩一次'] : ['➡️ 下一關', '再玩一次', '回到選關']);
   if (last) { if (r === 0) show('levels'); else startLevel(n); return; }
   if (r === 0) startLevel(n + 1); else if (r === 1) startLevel(n); else show('levels');
@@ -269,7 +272,7 @@ function onPointer(e, down) {
       const x = t.home ? Logic.COLS + 0.9 : t.bank ? -0.9 : t.c + 0.5, d = Math.hypot(p.x - x, p.z - (t.r + 0.5)) * (t.home || t.bank ? 0.6 : 1);
       if (d < bd) { bd = d; best = t; }
     }
-    if (best) doJump(best.dir); else Sound.error();
+    if (best) doStep(best.dir); else Sound.error();
   }
 }
 
@@ -283,7 +286,7 @@ addEventListener('keydown', e => {
     else if (k === 'Enter') placeNow();
   } else if (G.phase === 'frog') {
     if (!G.dice && (k === 'Enter' || k === ' ')) doRoll();
-    else if (G.dice && mv) { const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k]; if (Logic.frogTargets(G).some(t => t.dir === dir)) doJump(dir); }
+    else if (G.dice && mv) { const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[k]; if (Logic.frogTargets(G).some(t => t.dir === dir)) doStep(dir); }
     else if (G.dice && k === 'Enter' && !Logic.frogTargets(G).length) doRest();
   }
 });

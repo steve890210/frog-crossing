@@ -277,11 +277,11 @@ async function s3FrogJump(from, to) {
   const f = S3.frog;
   const px = c => c >= Logic.COLS ? Logic.COLS + 0.9 : c < 0 ? -0.9 : cx(c);
   const x0 = px(from.c), z0 = cz(from.r), x1 = px(to.c), z1 = cz(to.r);
-  const d = Math.hypot(x1 - x0, z1 - z0), h = 0.8 + d * 0.35;
+  const d = Math.hypot(x1 - x0, z1 - z0), h = 0.45 + d * 0.2;
   f.g.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
-  await s3Tween(0.12, t => f.body.scale.set(1 + t * 0.15, 1 - t * 0.3, 1 + t * 0.15));
+  await s3Tween(0.08, t => f.body.scale.set(1 + t * 0.15, 1 - t * 0.3, 1 + t * 0.15));
   Sound.jump();
-  await s3Tween(0.35 + d * 0.06, t => {
+  await s3Tween(0.24 + d * 0.04, t => {
     f.body.scale.set(1, 1, 1);
     const e = ease(t);
     f.g.position.set(x0 + (x1 - x0) * e, s3FrogY(to.c) + Math.sin(Math.PI * t) * h, z0 + (z1 - z0) * e);
@@ -292,7 +292,7 @@ async function s3FrogJump(from, to) {
   f.baseY = s3FrogY(to.c);
   s3Splash(x1, z1, to.c >= 0 && to.c < Logic.COLS ? '#d6f3ff' : '#c8e6a0');
   const pad = S3.pads.get(Logic.key(to.c, to.r)); if (pad) pad.bounce = 1;
-  await s3Tween(0.15, t => f.body.scale.set(1 + (1 - t) * 0.12, 1 - (1 - t) * 0.2, 1 + (1 - t) * 0.12));
+  await s3Tween(0.1, t => f.body.scale.set(1 + (1 - t) * 0.12, 1 - (1 - t) * 0.2, 1 + (1 - t) * 0.12));
   f.g.rotation.y = 0;
 }
 
